@@ -1,0 +1,83 @@
+import { useState, useRef, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Send } from "lucide-react";
+
+interface ChatInputProps {
+  onSendMessage: (content: string) => void;
+  disabled?: boolean;
+}
+
+export function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
+  const [message, setMessage] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!disabled && inputRef.current) {
+      inputRef.current.focus();
+    }
+  }, [disabled]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (message.trim() && !disabled) {
+      onSendMessage(message.trim());
+      setMessage("");
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit(e);
+    }
+  };
+
+  const adjustTextareaHeight = () => {
+    if (inputRef.current) {
+      inputRef.current.style.height = "auto";
+      const newHeight = Math.min(inputRef.current.scrollHeight, 120);
+      inputRef.current.style.height = `${newHeight}px`;
+    }
+  };
+
+  useEffect(() => {
+    adjustTextareaHeight();
+  }, [message]);
+
+  return (
+    <div className="border-t border-border bg-background p-4">
+      <form 
+        onSubmit={handleSubmit}
+        className="flex items-end gap-3 max-w-4xl mx-auto"
+      >
+        <div className="flex-1 relative">
+          <textarea
+            ref={inputRef}
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Écrivez votre message..."
+            disabled={disabled}
+            rows={1}
+            className="w-full resize-none rounded-2xl border border-input bg-card px-4 py-3 text-[15px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
+            style={{ minHeight: "48px", maxHeight: "120px" }}
+            data-testid="input-message"
+          />
+        </div>
+        
+        <Button
+          type="submit"
+          size="icon"
+          disabled={disabled || !message.trim()}
+          className="shrink-0 h-12 w-12 rounded-full"
+          data-testid="button-send-message"
+        >
+          <Send className="w-5 h-5" />
+          <span className="sr-only">Envoyer</span>
+        </Button>
+      </form>
+    </div>
+  );
+}
