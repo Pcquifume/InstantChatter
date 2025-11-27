@@ -113,7 +113,7 @@ export function ChatInput({ onSendMessage, onTyping, disabled }: ChatInputProps)
   const remainingChars = MAX_MESSAGE_LENGTH - message.length;
 
   return (
-    <div className="border-t border-border bg-background p-4">
+    <div className="shrink-0 border-t border-border bg-background p-4">
       <div className="max-w-4xl mx-auto space-y-2">
         {rateLimitWarning && (
           <div className="flex items-center gap-2 text-sm text-destructive px-2" data-testid="text-rate-limit-warning">
