@@ -6,9 +6,10 @@ import { MessageCircle } from "lucide-react";
 interface MessageListProps {
   messages: Message[];
   currentUsername: string;
+  onReaction: (messageId: string, emoji: string) => void;
 }
 
-export function MessageList({ messages, currentUsername }: MessageListProps) {
+export function MessageList({ messages, currentUsername, onReaction }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -35,7 +36,7 @@ export function MessageList({ messages, currentUsername }: MessageListProps) {
   }
 
   return (
-    <div 
+    <div
       ref={containerRef}
       className="flex-1 overflow-y-auto p-4 space-y-3"
       data-testid="container-message-list"
@@ -45,6 +46,8 @@ export function MessageList({ messages, currentUsername }: MessageListProps) {
           key={message.id}
           message={message}
           isOwnMessage={message.username === currentUsername}
+          currentUsername={currentUsername}
+          onReaction={onReaction}
         />
       ))}
       <div ref={scrollRef} />

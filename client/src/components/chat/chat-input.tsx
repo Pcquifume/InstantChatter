@@ -1,15 +1,18 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Send } from "lucide-react";
 
 interface ChatInputProps {
   onSendMessage: (content: string) => void;
+  onTyping: (isTyping: boolean) => void;
   disabled?: boolean;
 }
 
-export function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
+export function ChatInput({ onSendMessage, onTyping, disabled }: ChatInputProps) {
   const [message, setMessage] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const isTypingRef = useRef(false);
 
   useEffect(() => {
     if (!disabled && inputRef.current) {
@@ -17,12 +20,39 @@ export function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
     }
   }, [disabled]);
 
+  const handleTypingStart = useCallback(() => {
+    if (!isTypingRef.current) {
+      isTypingRef.current = true;
+      onTyping(true);
+    }
+
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+
+    typingTimeoutRef.current = setTimeout(() => {
+      isTypingRef.current = false;
+      onTyping(false);
+    }, 2000);
+  }, [onTyping]);
+
+  const handleTypingStop = useCallback(() => {
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+    if (isTypingRef.current) {
+      isTypingRef.current = false;
+      onTyping(false);
+    }
+  }, [onTyping]);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (message.trim() && !disabled) {
       onSendMessage(message.trim());
       setMessage("");
+      handleTypingStop();
       inputRef.current?.focus();
     }
   };
@@ -31,6 +61,15 @@ export function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       handleSubmit(e);
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setMessage(e.target.value);
+    if (e.target.value.trim()) {
+      handleTypingStart();
+    } else {
+      handleTypingStop();
     }
   };
 
@@ -46,17 +85,22 @@ export function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
     adjustTextareaHeight();
   }, [message]);
 
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+    };
+  }, []);
+
   return (
     <div className="border-t border-border bg-background p-4">
-      <form 
-        onSubmit={handleSubmit}
-        className="flex items-end gap-3 max-w-4xl mx-auto"
-      >
+      <form onSubmit={handleSubmit} className="flex items-end gap-3 max-w-4xl mx-auto">
         <div className="flex-1 relative">
           <textarea
             ref={inputRef}
             value={message}
-            onChange={(e) => setMessage(e.target.value)}
+            onChange={handleChange}
             onKeyDown={handleKeyDown}
             placeholder="Écrivez votre message..."
             disabled={disabled}
@@ -66,7 +110,7 @@ export function ChatInput({ onSendMessage, disabled }: ChatInputProps) {
             data-testid="input-message"
           />
         </div>
-        
+
         <Button
           type="submit"
           size="icon"
