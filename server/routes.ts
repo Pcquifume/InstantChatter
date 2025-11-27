@@ -3,16 +3,65 @@ import { type Server } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { randomUUID } from "crypto";
 import type { Message, User, WSMessage, RoomInfo } from "@shared/schema";
+import { usernameSchema } from "@shared/schema";
 import { storage } from "./storage";
 
 interface ConnectedClient {
   socket: WebSocket;
   user: User;
   currentRoomId: string;
+  lastMessageTime: number;
+  messageCount: number;
+}
+
+interface SpamTracker {
+  messageCount: number;
+  lastResetTime: number;
 }
 
 const connectedClients: Map<string, ConnectedClient> = new Map();
 const typingUsers: Map<string, Set<string>> = new Map();
+const spamTracker: Map<string, SpamTracker> = new Map();
+const MESSAGES_PER_MINUTE = 30;
+const RATE_LIMIT_MS = 500;
+
+function escapeHtml(text: string): string {
+  const map: { [key: string]: string } = {
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+    "/": "&#x2F;",
+  };
+  return text.replace(/[&<>"'\/]/g, (char) => map[char]);
+}
+
+function sanitizeMessage(text: string): string {
+  let sanitized = escapeHtml(text);
+  sanitized = sanitized.replace(/javascript:/gi, "");
+  sanitized = sanitized.replace(/on\w+\s*=/gi, "");
+  return sanitized.trim();
+}
+
+function isSpamming(clientId: string): boolean {
+  const now = Date.now();
+  let tracker = spamTracker.get(clientId);
+
+  if (!tracker) {
+    spamTracker.set(clientId, { messageCount: 1, lastResetTime: now });
+    return false;
+  }
+
+  if (now - tracker.lastResetTime > 60000) {
+    tracker.messageCount = 1;
+    tracker.lastResetTime = now;
+    return false;
+  }
+
+  tracker.messageCount++;
+  return tracker.messageCount > MESSAGES_PER_MINUTE;
+}
 
 function broadcast(message: WSMessage, roomId?: string, excludeId?: string) {
   const data = JSON.stringify(message);
@@ -90,7 +139,7 @@ function dbMessageToMessage(dbMsg: any): Message {
 
 async function getMessagesWithReactions(roomId: string): Promise<Message[]> {
   const dbMessages = await storage.getMessages(roomId, 100);
-  
+
   if (dbMessages.length === 0) {
     return [];
   }
@@ -140,13 +189,26 @@ export async function registerRoutes(
         const message = JSON.parse(data.toString());
 
         if (message.type === "join" && message.username) {
+          const usernameValidation = usernameSchema.safeParse(message.username);
+          if (!usernameValidation.success) {
+            socket.send(JSON.stringify({ type: "error", message: "Invalid username" }));
+            socket.close();
+            return;
+          }
+
           user = {
             id: clientId,
-            username: message.username,
+            username: usernameValidation.data,
           };
 
           const roomId = message.roomId || "general";
-          connectedClients.set(clientId, { socket, user, currentRoomId: roomId });
+          connectedClients.set(clientId, {
+            socket,
+            user,
+            currentRoomId: roomId,
+            lastMessageTime: 0,
+            messageCount: 0,
+          });
 
           const dbRooms = await storage.getRooms();
           const roomInfos: RoomInfo[] = dbRooms.map((r) => ({
@@ -190,9 +252,9 @@ export async function registerRoutes(
           const client = connectedClients.get(clientId);
           if (client && client.currentRoomId !== message.roomId) {
             const previousRoomId = client.currentRoomId;
-            
+
             clearUserFromTyping(user.username, previousRoomId);
-            
+
             const leaveMessage: Message = {
               id: randomUUID(),
               roomId: previousRoomId,
@@ -237,13 +299,30 @@ export async function registerRoutes(
         }
 
         if (message.type === "message" && message.content && message.roomId && user) {
+          if (isSpamming(clientId)) {
+            socket.send(JSON.stringify({ type: "error", message: "Vous envoyez trop de messages" }));
+            return;
+          }
+
+          const client = connectedClients.get(clientId);
+          if (!client) return;
+
+          const now = Date.now();
+          if (now - client.lastMessageTime < RATE_LIMIT_MS) {
+            socket.send(JSON.stringify({ type: "error", message: "Attendez avant d'envoyer un autre message" }));
+            return;
+          }
+          client.lastMessageTime = now;
+
           clearUserFromTyping(user.username, message.roomId);
+
+          const sanitizedContent = sanitizeMessage(message.content);
 
           const chatMessage: Message = {
             id: randomUUID(),
             roomId: message.roomId,
             username: user.username,
-            content: message.content.slice(0, 1000),
+            content: sanitizedContent,
             timestamp: Date.now(),
             type: "message",
             reactions: [],
@@ -333,7 +412,7 @@ export async function registerRoutes(
         const roomId = client?.currentRoomId || "general";
 
         clearUserFromTyping(user.username);
-
+        spamTracker.delete(clientId);
         connectedClients.delete(clientId);
 
         const systemMessage: Message = {

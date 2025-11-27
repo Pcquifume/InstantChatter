@@ -3,37 +3,60 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MessageCircle, ArrowRight, Users } from "lucide-react";
+import { MessageCircle, ArrowRight, Users, AlertCircle } from "lucide-react";
 
 interface UsernameEntryProps {
   onSubmit: (username: string) => void;
 }
 
+const RESERVED_USERNAMES = ["Admin", "System", "Server", "Moderator", "Bot", "Administrator"];
+
 export default function UsernameEntry({ onSubmit }: UsernameEntryProps) {
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
 
+  const validateUsername = (input: string): string | null => {
+    const trimmed = input.trim();
+
+    if (!trimmed) {
+      return "Veuillez entrer un pseudo";
+    }
+
+    if (trimmed.length < 3) {
+      return "Le pseudo doit contenir au moins 3 caractères";
+    }
+
+    if (trimmed.length > 15) {
+      return "Le pseudo ne peut pas dépasser 15 caractères";
+    }
+
+    if (!/^[a-zA-Z0-9_-]+$/.test(trimmed)) {
+      return "Le pseudo ne peut contenir que des lettres, chiffres, tirets et underscores";
+    }
+
+    if (RESERVED_USERNAMES.includes(trimmed)) {
+      return "Ce pseudo est réservé";
+    }
+
+    return null;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
-    const trimmedUsername = username.trim();
-    
-    if (!trimmedUsername) {
-      setError("Veuillez entrer un pseudo");
+
+    const validationError = validateUsername(username);
+    if (validationError) {
+      setError(validationError);
       return;
     }
-    
-    if (trimmedUsername.length < 2) {
-      setError("Le pseudo doit contenir au moins 2 caractères");
-      return;
-    }
-    
-    if (trimmedUsername.length > 20) {
-      setError("Le pseudo ne peut pas dépasser 20 caractères");
-      return;
-    }
-    
-    onSubmit(trimmedUsername);
+
+    onSubmit(username.trim());
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setUsername(value);
+    setError("");
   };
 
   return (
@@ -65,27 +88,28 @@ export default function UsernameEntry({ onSubmit }: UsernameEntryProps) {
                 <Input
                   id="username"
                   type="text"
-                  placeholder="Ex: Alice, Bob, Charlie..."
+                  placeholder="Ex: Alice, Bob_123..."
                   value={username}
-                  onChange={(e) => {
-                    setUsername(e.target.value);
-                    setError("");
-                  }}
+                  onChange={handleChange}
                   className="h-11"
                   autoFocus
                   autoComplete="off"
-                  maxLength={20}
+                  maxLength={15}
                   data-testid="input-username"
                 />
+                <p className="text-xs text-muted-foreground">
+                  3-15 caractères, lettres, chiffres, tirets et underscores uniquement
+                </p>
                 {error && (
-                  <p className="text-sm text-destructive" data-testid="text-username-error">
-                    {error}
-                  </p>
+                  <div className="flex items-center gap-2 text-sm text-destructive" data-testid="text-username-error">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{error}</span>
+                  </div>
                 )}
               </div>
-              
-              <Button 
-                type="submit" 
+
+              <Button
+                type="submit"
                 className="w-full h-11 gap-2"
                 data-testid="button-join-chat"
               >

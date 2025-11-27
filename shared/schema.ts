@@ -57,11 +57,20 @@ export type Room = typeof rooms.$inferSelect;
 export type DbMessage = typeof messages.$inferSelect;
 export type Reaction = typeof reactions.$inferSelect;
 
+export const usernameSchema = z.string()
+  .min(3, "Le pseudo doit contenir au moins 3 caractères")
+  .max(15, "Le pseudo ne peut pas dépasser 15 caractères")
+  .regex(/^[a-zA-Z0-9_-]+$/, "Le pseudo ne peut contenir que des lettres, chiffres, tirets et underscores")
+  .refine(
+    (username) => !["Admin", "System", "Server", "Moderator", "Bot", "Administrator"].includes(username),
+    "Ce pseudo est réservé"
+  );
+
 export const messageSchema = z.object({
   id: z.string(),
   roomId: z.string(),
   username: z.string().min(1).max(30),
-  content: z.string().min(1).max(1000),
+  content: z.string().min(1).max(500),
   timestamp: z.number(),
   type: z.enum(["message", "system"]),
   reactions: z.array(z.object({
@@ -72,7 +81,7 @@ export const messageSchema = z.object({
 
 export const userSchema = z.object({
   id: z.string(),
-  username: z.string().min(1).max(30),
+  username: usernameSchema,
 });
 
 export const roomInfoSchema = z.object({
@@ -84,7 +93,7 @@ export const roomInfoSchema = z.object({
 export const wsMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("join"),
-    username: z.string(),
+    username: usernameSchema,
     roomId: z.string().optional(),
   }),
   z.object({
@@ -93,7 +102,7 @@ export const wsMessageSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("message"),
-    content: z.string(),
+    content: z.string().min(1).max(500),
     roomId: z.string(),
   }),
   z.object({
